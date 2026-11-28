@@ -44,6 +44,7 @@ CREATE TABLE restaurants (
     owner_id UUID REFERENCES users(id) ON DELETE SET NULL,
     name VARCHAR(150) NOT NULL,
     description TEXT,
+    cover_image_url TEXT,
     phone VARCHAR(20),
     email VARCHAR(150),
     rating DECIMAL(2,1) DEFAULT 0.0 CHECK (rating >= 0 AND rating <= 5),
@@ -151,6 +152,21 @@ CREATE TABLE analytics_events (
     event_type VARCHAR(50) NOT NULL, -- 'view_menu', 'click_navigation', 'save'
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+-- Resultados de auditoría que permanecen disponibles aunque se elimine un restaurante
+CREATE TABLE restaurant_audit_notices (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    owner_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    restaurant_id UUID REFERENCES restaurants(id) ON DELETE SET NULL,
+    restaurant_name VARCHAR(150) NOT NULL,
+    decision VARCHAR(30) NOT NULL CHECK (decision IN ('approved', 'changes_requested', 'rejected')),
+    reason TEXT NOT NULL,
+    missing_items TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX restaurant_audit_notices_owner_id_created_at_idx
+    ON restaurant_audit_notices(owner_id, created_at);
 
 -- ==========================================================
 -- 7. DATOS SEED (CATÁLOGOS INICIALES)

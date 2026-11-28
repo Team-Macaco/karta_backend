@@ -23,12 +23,58 @@ export class MenusService {
     });
     if (!restaurant) throw new NotFoundException('Restaurante no encontrado');
 
+    return this.serializeMenu(restaurant, true);
+  }
+
+  async getOwnedMenu(restaurantId: string, userId: string, role: string) {
+    const restaurant = await this.requireOwnedRestaurant(restaurantId, userId, role);
+    return this.serializeMenu(restaurant, false);
+  }
+
+  cleanupRestaurantImages(restaurantId: string, imageUrls: (string | null)[]) {
+    return this.cleanupAfterDeletion(restaurantId, imageUrls);
+  }
+
+  async replaceRestaurantCoverImage(
+    restaurantId: string,
+    userId: string,
+    role: string,
+    imageUrl: string | null,
+  ) {
+    await this.requireOwnedRestaurant(restaurantId, userId, role);
+    return this.withDishImageLock(async (tx) => {
+      const restaurant = await tx.restaurant.findUnique({
+        where: { id: restaurantId },
+        select: { id: true, ownerId: true, coverImageUrl: true },
+      });
+      if (!restaurant) throw new NotFoundException('Restaurante no encontrado');
+      if (role !== 'admin' && restaurant.ownerId !== userId) {
+        throw new ForbiddenException('No eres el dueño de este restaurante');
+      }
+      if (imageUrl !== null) {
+        await this.dishImageStorage.assertOwnedImageUrl(restaurantId, imageUrl, tx);
+      }
+      await tx.restaurant.update({
+        where: { id: restaurant.id },
+        data: { coverImageUrl: imageUrl },
+      });
+      const cleanupWarnings = await this.cleanupUnusedDishImages(tx, restaurantId, [
+        restaurant.coverImageUrl,
+      ]);
+      return { cleanupWarnings };
+    });
+  }
+
+  private async serializeMenu(
+    restaurant: { id: string; name: string },
+    availableDishesOnly: boolean,
+  ) {
     const categories = await this.prisma.menuCategory.findMany({
-      where: { restaurantId },
+      where: { restaurantId: restaurant.id },
       orderBy: { displayOrder: 'asc' },
       include: {
         dishes: {
-          where: { isAvailable: true },
+          where: availableDishesOnly ? { isAvailable: true } : undefined,
           orderBy: { createdAt: 'asc' },
           include: dishInclude,
         },
@@ -36,7 +82,7 @@ export class MenusService {
     });
 
     return {
-      restaurantId,
+      restaurantId: restaurant.id,
       restaurantName: restaurant.name,
       categories: categories.map((c) => ({
         id: c.id,
@@ -226,8 +272,15 @@ export class MenusService {
       where: { imageUrl: { in: uniqueUrls } },
       select: { imageUrl: true },
     });
+    const remainingRestaurants = await tx.restaurant.findMany({
+      where: { coverImageUrl: { in: uniqueUrls } },
+      select: { coverImageUrl: true },
+    });
     const remainingUrls = new Set(
-      remainingDishes.map((dish) => dish.imageUrl).filter((url): url is string => Boolean(url)),
+      [
+        ...remainingDishes.map((dish) => dish.imageUrl),
+        ...remainingRestaurants.map((restaurant) => restaurant.coverImageUrl),
+      ].filter((url): url is string => Boolean(url)),
     );
 
     const cleanupWarnings: string[] = [];

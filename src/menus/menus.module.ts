@@ -6,5 +6,6 @@ import { DishImageStorageService } from './dish-image-storage.service';
 @Module({
   controllers: [MenusController],
   providers: [MenusService, DishImageStorageService],
+  exports: [DishImageStorageService, MenusService],
 })
 export class MenusModule {}

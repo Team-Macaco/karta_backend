@@ -39,6 +39,17 @@ export class MenusController {
   @ApiBearerAuth()
   @UseGuards(RolesGuard)
   @Roles('owner', 'admin')
+  @Get('restaurants/:id/menu/owner')
+  getOwnedMenu(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: { id: string; role: string },
+  ) {
+    return this.menusService.getOwnedMenu(id, user.id, user.role);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(RolesGuard)
+  @Roles('owner', 'admin')
   @Post('restaurants/:id/categories')
   createCategory(
     @Param('id', ParseUUIDPipe) id: string,

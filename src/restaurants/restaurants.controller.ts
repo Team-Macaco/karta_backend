@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -9,7 +10,10 @@ import {
   Post,
   Put,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { RestaurantsService } from './restaurants.service';
 import { CreateRestaurantDto } from './dto/create-restaurant.dto';
@@ -17,11 +21,13 @@ import { UpdateRestaurantDto } from './dto/update-restaurant.dto';
 import { UpsertLocationDto } from './dto/upsert-location.dto';
 import { UpsertHoursDto } from './dto/upsert-hours.dto';
 import { UpdateStatusDto } from './dto/update-status.dto';
+import { RestaurantAuditDecisionDto } from './dto/restaurant-audit-decision.dto';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Public } from '../common/decorators/public.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { UseGuards } from '@nestjs/common';
+import { UploadedDishImage } from '../menus/dish-image-storage.service';
 
 @ApiTags('restaurants')
 @ApiBearerAuth()
@@ -41,6 +47,53 @@ export class RestaurantsController {
   @Roles('owner', 'admin')
   mine(@CurrentUser() user: { id: string }) {
     return this.restaurantsService.listMine(user.id);
+  }
+
+  @Get('admin/review')
+  @UseGuards(RolesGuard)
+  @Roles('admin')
+  listPendingReview() {
+    return this.restaurantsService.listPendingReview();
+  }
+
+  @Get('mine/audit-results')
+  @UseGuards(RolesGuard)
+  @Roles('owner', 'admin')
+  myAuditResults(@CurrentUser() user: { id: string }) {
+    return this.restaurantsService.listMyAuditResults(user.id);
+  }
+
+  @Post(':id/audit-decision')
+  @UseGuards(RolesGuard)
+  @Roles('admin')
+  auditDecision(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: RestaurantAuditDecisionDto,
+  ) {
+    return this.restaurantsService.recordAuditDecision(id, dto);
+  }
+
+  @Post(':id/cover-image')
+  @UseGuards(RolesGuard)
+  @Roles('owner', 'admin')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  uploadCoverImage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: { id: string; role: string },
+    @UploadedFile() file: UploadedDishImage | undefined,
+  ) {
+    if (!file) throw new BadRequestException('Selecciona una foto para el restaurante');
+    return this.restaurantsService.uploadCoverImage(id, user.id, user.role, file);
+  }
+
+  @Delete(':id/cover-image')
+  @UseGuards(RolesGuard)
+  @Roles('owner', 'admin')
+  removeCoverImage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @CurrentUser() user: { id: string; role: string },
+  ) {
+    return this.restaurantsService.removeCoverImage(id, user.id, user.role);
   }
 
   @Public()

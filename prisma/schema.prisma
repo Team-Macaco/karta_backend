@@ -18,6 +18,7 @@ model User {
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   restaurants     Restaurant[]
+  auditNotices    RestaurantAuditNotice[]
   favoritePlaces  UserFavoritePlace[]
   favoriteDishes  UserFavoriteDish[]
   analyticsEvents AnalyticsEvent[]
@@ -31,6 +32,7 @@ model Restaurant {
   ownerId     String?  @map("owner_id") @db.Uuid
   name        String   @db.VarChar(150)
   description String?
+  coverImageUrl String? @map("cover_image_url") @db.Text
   phone       String?  @db.VarChar(20)
   email       String?  @db.VarChar(150)
   rating      Decimal  @default(0.0) @db.Decimal(2, 1)
@@ -39,27 +41,28 @@ model Restaurant {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  owner           User?                @relation(fields: [ownerId], references: [id], onDelete: SetNull)
+  owner           User?                   @relation(fields: [ownerId], references: [id], onDelete: SetNull)
   location        Location?
   businessHours   BusinessHour[]
   menuCategories  MenuCategory[]
   cuisines        RestaurantCuisine[]
   favoritePlaces  UserFavoritePlace[]
   analyticsEvents AnalyticsEvent[]
+  auditNotices    RestaurantAuditNotice[]
 
   @@map("restaurants")
 }
 
 model Location {
-  id           Int      @id @default(autoincrement())
-  restaurantId String   @unique @map("restaurant_id") @db.Uuid
-  addressLine  String   @map("address_line")
-  neighborhood String?  @db.VarChar(100)
-  zipCode      String?  @map("zip_code") @db.VarChar(10)
-  city         String?  @db.VarChar(100)
-  state        String?  @db.VarChar(100)
-  latitude     Decimal  @db.Decimal(10, 8)
-  longitude    Decimal  @db.Decimal(11, 8)
+  id           Int     @id @default(autoincrement())
+  restaurantId String  @unique @map("restaurant_id") @db.Uuid
+  addressLine  String  @map("address_line")
+  neighborhood String? @db.VarChar(100)
+  zipCode      String? @map("zip_code") @db.VarChar(10)
+  city         String? @db.VarChar(100)
+  state        String? @db.VarChar(100)
+  latitude     Decimal @db.Decimal(10, 8)
+  longitude    Decimal @db.Decimal(11, 8)
 
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
@@ -104,7 +107,7 @@ model Dish {
   isAvailable Boolean  @default(true) @map("is_available")
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  category       MenuCategory      @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  category       MenuCategory       @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   dietaryTags    DishDietaryTag[]
   favoriteDishes UserFavoriteDish[]
 
@@ -187,4 +190,21 @@ model AnalyticsEvent {
   user       User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@map("analytics_events")
+}
+
+model RestaurantAuditNotice {
+  id             String   @id @default(uuid()) @db.Uuid
+  ownerId        String   @map("owner_id") @db.Uuid
+  restaurantId   String?  @map("restaurant_id") @db.Uuid
+  restaurantName String   @map("restaurant_name") @db.VarChar(150)
+  decision       String   @db.VarChar(30)
+  reason         String   @db.Text
+  missingItems   String[] @default([]) @map("missing_items")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  owner      User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+
+  @@index([ownerId, createdAt])
+  @@map("restaurant_audit_notices")
 }

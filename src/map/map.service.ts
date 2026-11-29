@@ -96,14 +96,14 @@ export class MapService {
             ))
           )
         ) AS distance_meters,
-        (
+        COALESCE(r.cover_image_url, (
           SELECT d.image_url
           FROM menu_categories mc
           JOIN dishes d ON d.category_id = mc.id
           WHERE mc.restaurant_id = r.id AND d.image_url IS NOT NULL
           ORDER BY d.created_at
           LIMIT 1
-        ) AS cover_image_url,
+        )) AS cover_image_url,
         (
           SELECT MIN(d.price)
           FROM menu_categories mc
